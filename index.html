@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GIF-Werkstatt</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --grund: #eceeed; --flaeche: #fbfcfb; --buehne: #d9dddb; --karo: #cfd4d1;
+  --text: #1b211e; --leise: #5b6660; --linie: #cdd3d0; --akzent: #0a6b50; --auf-akzent: #fff; --warn: #a8381c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grund: #141816; --flaeche: #1d2220; --buehne: #0d100f; --karo: #171b19;
+    --text: #e6ebe8; --leise: #9aa69f; --linie: #343c38; --akzent: #5cc9a3; --auf-akzent: #08261c; --warn: #f0906f;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--grund); color: var(--text); font: 15px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+h1 { font-size: 17px; font-weight: 650; margin: 0; }
+
+/* Start */
+#start { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+#ablage { width: min(560px, 100%); padding: 56px 32px; text-align: center; background: var(--flaeche); border: 2px dashed var(--linie); border-radius: 10px; }
+#ablage h1 { font-size: 26px; letter-spacing: -.01em; }
+#ablage p { color: var(--leise); margin: 8px auto 24px; max-width: 40ch; }
+body.zieht #ablage, body.zieht #buehne { border-color: var(--akzent); }
+.knopf { display: inline-block; border: 1px solid var(--linie); background: var(--flaeche); border-radius: 7px; padding: 8px 14px; cursor: pointer; text-decoration: none; color: inherit; white-space: nowrap; }
+.knopf:hover { border-color: var(--leise); }
+.knopf.haupt { background: var(--akzent); border-color: var(--akzent); color: var(--auf-akzent); font-weight: 600; }
+.knopf[aria-disabled=true] { opacity: .45; pointer-events: none; }
+.fehler { color: var(--warn); }
+
+/* Werkstatt */
+#werkstatt { display: grid; grid-template-columns: minmax(0, 1fr) 350px; height: 100vh; height: 100dvh; }
+#links { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px; gap: 12px; }
+.leiste { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#dateiname { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--leise); }
+.wahl { display: inline-flex; border: 1px solid var(--linie); border-radius: 7px; overflow: hidden; background: var(--flaeche); }
+.wahl label { position: relative; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.wahl label + label { border-left: 1px solid var(--linie); }
+.wahl input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.wahl label:has(:checked) { background: var(--text); color: var(--flaeche); }
+.wahl label:has(:focus-visible) { outline: 2px solid var(--akzent); outline-offset: -3px; }
+.wahl.breit { display: flex; } .wahl.breit label { flex: 1; text-align: center; padding: 6px 4px; }
+#buehne { position: relative; flex: 1; min-height: 0; border: 2px solid transparent; border-radius: 10px; overflow: auto; display: flex;
+  background: repeating-conic-gradient(var(--karo) 0 25%, var(--buehne) 0 50%) 0 0 / 20px 20px; }
+#buehne > img, #buehne > video, #buehne > canvas { margin: auto; display: block; flex: none; }
+#buehne.doppelt { gap: 12px; } #gif, #blick { order: 1; } #buehne.hoch { flex-direction: column; }
+#buehne.schiebt, #buehne.schiebt * { cursor: grabbing; }
+#gif { image-rendering: pixelated; }
+
+/* Zuschneiden: Rahmen über dem Original, alles außerhalb ist abgedunkelt */
+#zuschnitt { position: absolute; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#rahmen { position: absolute; cursor: move; box-shadow: 0 0 0 9999px rgb(0 0 0 / .6); outline: 1px solid #fff; outline-offset: -1px; }
+#rahmen:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
+#rahmen i { position: absolute; width: min(26px, 34%); height: min(26px, 34%); border: 0 solid #fff; filter: drop-shadow(0 0 1px #000); }
+#rahmen i[data-x="-1"] { left: 0; border-left-width: 4px; } #rahmen i[data-x="1"] { right: 0; border-right-width: 4px; }
+#rahmen i[data-y="-1"] { top: 0; border-top-width: 4px; } #rahmen i[data-y="1"] { bottom: 0; border-bottom-width: 4px; }
+#rahmen i[data-x="0"] { left: 50%; translate: -50%; cursor: ns-resize; } #rahmen i[data-y="0"] { top: 50%; translate: 0 -50%; cursor: ew-resize; }
+#rahmen i[data-x="-1"][data-y="-1"], #rahmen i[data-x="1"][data-y="1"] { cursor: nwse-resize; }
+#rahmen i[data-x="1"][data-y="-1"], #rahmen i[data-x="-1"][data-y="1"] { cursor: nesw-resize; }
+#rahmen:not(.frei) i[data-x="0"], #rahmen:not(.frei) i[data-y="0"] { display: none; }
+.feld input:disabled { opacity: .4; }
+
+/* Schnittleiste: die Griffe liegen außen am gewählten Stück, so bleiben sie auch bei sehr kurzen Stücken greifbar */
+#schnitt { display: grid; gap: 8px; }
+#spur { padding: 0 14px; border-radius: 7px; background: var(--linie); touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+#bahn { position: relative; height: 48px; }
+#streifen { display: block; width: 100%; height: 100%; }
+.weg { position: absolute; top: 0; bottom: 0; background: var(--grund); opacity: .72; }
+#wegVon { left: 0; } #wegBis { right: 0; }
+#fenster { position: absolute; top: 0; bottom: 0; border: solid var(--akzent); border-width: 3px 0; cursor: grab; }
+#spur.zieht, #spur.zieht * { cursor: grabbing; }
+.griff { position: absolute; top: -3px; bottom: -3px; width: 14px; background: var(--akzent); cursor: ew-resize; }
+.griff::before { content: ""; position: absolute; inset: 0 -5px; }
+.griff::after { content: ""; position: absolute; left: 6px; top: 16px; bottom: 16px; width: 2px; background: var(--auf-akzent); }
+#griffVon { right: 100%; border-radius: 7px 0 0 7px; } #griffVon::before { right: 0; }
+#griffBis { left: 100%; border-radius: 0 7px 7px 0; } #griffBis::before { left: 0; }
+.schnittwerte { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
+.schnittwerte label { display: inline-flex; align-items: center; gap: 6px; }
+.schnittwerte input { width: 76px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 7px; }
+.schnittwerte .knopf { padding: 4px 12px; } .knopf:disabled { opacity: .45; cursor: default; }
+#status { min-height: 22px; display: flex; align-items: center; gap: 12px; color: var(--leise); font-variant-numeric: tabular-nums; }
+#meldung:empty { display: none; }
+#status progress { width: 160px; height: 6px; accent-color: var(--akzent); }
+
+#rechts { background: var(--flaeche); border-left: 1px solid var(--linie); display: flex; flex-direction: column; min-height: 0; }
+#ergebnis { padding: 18px 20px 14px; border-bottom: 1px solid var(--linie); }
+#groesse { font-size: 40px; line-height: 1.1; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#ergebnis.alt #groesse { opacity: .45; }
+#vergleich, #masse { color: var(--leise); font-variant-numeric: tabular-nums; }
+#vergleich b { color: var(--akzent); font-weight: 600; } #vergleich b.mehr { color: var(--warn); }
+#regler { flex: 1; overflow: auto; padding: 6px 20px 20px; }
+.feld { padding: 12px 0 0; border: 0; margin: 0; min-width: 0; }
+.kopf { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.kopf output { font-variant-numeric: tabular-nums; color: var(--leise); }
+.feld input[type=range] { width: 100%; margin: 0; height: 24px; accent-color: var(--akzent); }
+.hinweis { color: var(--leise); font-size: 13px; margin: 4px 0 0; }
+.haken { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
+.haken input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--akzent); flex: none; }
+#sichern { padding: 14px 20px; border-top: 1px solid var(--linie); }
+#sichern .knopf { display: block; text-align: center; padding: 11px; }
+
+@media (max-width: 800px) {
+  #werkstatt { grid-template-columns: minmax(0, 1fr); height: auto; }
+  #links { position: sticky; top: 0; z-index: 2; height: 56vh; height: 56dvh; background: var(--grund); padding: 10px; gap: 8px; }
+  #rechts { border-left: 0; }
+  .leiste { gap: 8px; font-size: 14px; } .leiste .knopf { padding: 6px 10px; } .leiste .wahl label { padding: 6px 9px; }
+  #bahn { height: 40px; } .griff::after { top: 12px; bottom: 12px; }
+  .schnittwerte { gap: 6px 10px; } .schnittwerte input { width: 62px; padding: 4px 6px; }
+  #regler { overflow: visible; }
+  #ergebnis { padding-top: 12px; } #groesse { font-size: 30px; }
+  #sichern { position: sticky; bottom: 0; background: var(--flaeche); }
+}
+@media (max-width: 500px) { #dateiname { display: none; } #links { height: 60vh; height: 60dvh; } }
+</style>
+</head>
+<body>
+
+<input type="file" id="datei" accept="video/*,video/webm,image/gif,.webm,.mp4,.mov,.mkv" hidden>
+
+<main id="start">
+  <div id="ablage">
+    <h1>Video oder GIF hierher ziehen</h1>
+    <p>Aus Videos (MP4, MOV, WebM) werden GIFs, vorhandene GIFs werden kleiner. Die Datei bleibt auf deinem Gerät.</p>
+    <button class="knopf haupt" data-oeffnen>Datei auswählen</button>
+    <p class="fehler" id="startfehler" role="alert" hidden></p>
+  </div>
+</main>
+
+<main id="werkstatt" hidden>
+  <section id="links" aria-label="Vorschau">
+    <div class="leiste">
+      <h1 hidden>GIF-Werkstatt</h1>
+      <button class="knopf" data-oeffnen>Andere Datei</button>
+      <span id="dateiname"></span>
+      <div class="wahl" role="radiogroup" aria-label="Was die Vorschau zeigt">
+        <label><input type="radio" name="zeige" value="gif" checked>GIF</label>
+        <label><input type="radio" name="zeige" value="original">Original</label>
+        <label><input type="radio" name="zeige" value="rahmen">Zuschneiden</label>
+      </div>
+      <div class="wahl" role="radiogroup" aria-label="Größe der Vorschau">
+        <label><input type="radio" name="zoom" value="fit" checked>Eingepasst</label>
+        <label><input type="radio" name="zoom" value="echt">Echte Größe</label>
+      </div>
+    </div>
+    <div id="buehne">
+      <img id="gif" alt="Vorschau des fertigen GIFs" hidden>
+      <img id="origbild" alt="Original" hidden>
+      <video id="origvideo" muted loop playsinline controls hidden></video>
+      <canvas id="blick" role="img" aria-label="Bild an der Schnittstelle" hidden></canvas>
+      <div id="zuschnitt" hidden>
+        <div id="rahmen" tabindex="0" role="group" aria-label="Ausschnitt, mit den Pfeiltasten verschieben">
+          <i data-x="0" data-y="-1"></i><i data-x="0" data-y="1"></i><i data-x="-1" data-y="0"></i><i data-x="1" data-y="0"></i>
+          <i data-x="-1" data-y="-1"></i><i data-x="1" data-y="-1"></i><i data-x="-1" data-y="1"></i><i data-x="1" data-y="1"></i>
+        </div>
+      </div>
+    </div>
+    <div id="schnitt" role="group" aria-label="Schnitt">
+      <div id="spur">
+        <div id="bahn">
+          <canvas id="streifen" aria-hidden="true"></canvas>
+          <div class="weg" id="wegVon"></div><div class="weg" id="wegBis"></div>
+          <div id="fenster">
+            <div class="griff" id="griffVon" role="slider" tabindex="0" aria-label="Anfang"></div>
+            <div class="griff" id="griffBis" role="slider" tabindex="0" aria-label="Ende"></div>
+          </div>
+        </div>
+      </div>
+      <div class="schnittwerte">
+        <label>Anfang<input id="von" inputmode="decimal" autocomplete="off"></label>
+        <label>Ende<input id="bis" inputmode="decimal" autocomplete="off"></label>
+        <label>Länge<input id="laenge" inputmode="decimal" autocomplete="off"></label>
+        <button class="knopf" id="ganz">Ganze Länge</button>
+      </div>
+    </div>
+    <div id="status" role="status"><progress id="balken" max="1" value="0" hidden></progress><span id="meldung"></span><span id="zeitHinweis" hidden></span></div>
+  </section>
+
+  <section id="rechts" aria-label="Einstellungen">
+    <div id="ergebnis">
+      <div id="groesse">…</div>
+      <div id="vergleich"></div>
+      <div id="masse"></div>
+    </div>
+    <div id="regler">
+      <div class="feld">
+        <div class="kopf"><label for="breite">Skalierung</label><output id="breiteWert"></output></div>
+        <input type="range" id="breite">
+      </div>
+      <div class="feld">
+        <div class="kopf"><label for="qualitaet">Qualität</label><output id="qualitaetWert"></output></div>
+        <input type="range" id="qualitaet" min="0" max="100" step="5" value="85">
+      </div>
+      <div class="feld">
+        <div class="kopf"><label for="fps">Bilder pro Sekunde</label><output id="fpsWert"></output></div>
+        <input type="range" id="fps" min="1" max="30" step="1" value="10">
+      </div>
+      <div class="feld">
+        <div class="kopf"><label for="farben">Farben</label><output id="farbenWert"></output></div>
+        <input type="range" id="farben" min="0" max="11" step="1" value="7">
+      </div>
+      <fieldset class="feld">
+        <div class="kopf"><span>Farbverläufe</span></div>
+        <div class="wahl breit" role="radiogroup" aria-label="Farbverläufe">
+          <label><input type="radio" name="raster" value="0" checked>Flächig</label>
+          <label><input type="radio" name="raster" value="1">Muster</label>
+          <label><input type="radio" name="raster" value="2">Fein</label>
+        </div>
+        <p class="hinweis">Flächig gibt die kleinste Datei. Muster und Fein glätten Verläufe mit Punkten.</p>
+      </fieldset>
+      <fieldset class="feld" id="formatfeld">
+        <div class="kopf"><span>Bildformat</span></div>
+        <div class="wahl breit" role="radiogroup" aria-label="Bildformat">
+          <label><input type="radio" name="format" value="0" checked>Original</label>
+          <label><input type="radio" name="format" value="1">1:1</label>
+          <label><input type="radio" name="format" value="1.7777778">16:9</label>
+          <label><input type="radio" name="format" value="0.5625">9:16</label>
+          <label><input type="radio" name="format" value="frei">Frei</label>
+        </div>
+      </fieldset>
+      <div class="feld">
+        <div class="kopf"><label for="zoom">Zoom</label><output id="zoomWert"></output></div>
+        <input type="range" id="zoom" min="100" max="1000" step="5" value="100">
+      </div>
+      <div class="feld">
+        <div class="kopf"><label for="lageX">Links und rechts</label><output id="lageXWert"></output></div>
+        <input type="range" id="lageX" min="0" max="100" step="0.5" value="50">
+      </div>
+      <div class="feld">
+        <div class="kopf"><label for="lageY">Oben und unten</label><output id="lageYWert"></output></div>
+        <input type="range" id="lageY" min="0" max="100" step="0.5" value="50">
+        <p class="hinweis" id="lageHinweis">Zoome hinein, dann lässt sich das Bild in beide Richtungen verschieben.</p>
+      </div>
+      <div class="feld">
+        <label class="haken"><input type="checkbox" id="pixel"><span>Harte Pixel beim Verkleinern<br><span class="hinweis">Für Pixel-Art und Spielaufnahmen</span></span></label>
+      </div>
+      <div class="feld">
+        <label class="haken"><input type="checkbox" id="miner"><span>Für den Miner (240×240)<br><span class="hinweis">Quadratisch, nur Breiten, die den Bildschirm füllen</span></span></label>
+      </div>
+    </div>
+    <div id="sichern"><a class="knopf haupt" id="laden" aria-disabled="true">GIF sichern</a></div>
+  </section>
+</main>
+
+<!-- Rechenkern: läuft als Worker, damit die Regler flüssig bleiben. Ohne Browser-Funktionen, per jsc prüfbar (test/). -->
+<script id="kern" type="text/plain">
+"use strict";
+
+// ---------- GIF lesen ----------
+function gifLesen(b, speicherMax) {
+  const u16 = p => b[p] | b[p + 1] << 8;
+  if (b.length < 13 || b[0] !== 71 || b[1] !== 73 || b[2] !== 70) throw new Error("Das ist kein GIF.");
+  const W = u16(6), H = u16(8);
+  if (!W || !H) throw new Error("Das GIF hat keine gültige Größe.");
+  let p = 13, global = null;
+  if (b[10] & 128) { const n = 3 * (2 << (b[10] & 7)); global = b.subarray(p, p + n); p += n; }
+  const roh = [];
+  let gce = { delay: 0, trans: -1, disp: 0 };
+  const weiter = () => { while (p < b.length && b[p]) p += b[p] + 1; p++; };
+  while (p < b.length) {
+    const t = b[p++];
+    if (t === 0x3b) break;
+    if (t === 0x21) {
+      if (b[p++] === 0xf9) gce = { disp: b[p + 1] >> 2 & 7, trans: b[p + 1] & 1 ? b[p + 4] : -1, delay: u16(p + 2) };
+      weiter();
+    } else if (t === 0x2c) {
+      const f = { x: u16(p), y: u16(p + 2), w: u16(p + 4), h: u16(p + 6), pal: global, ...gce };
+      const fl = b[p + 8]; p += 9;
+      f.inter = !!(fl & 64);
+      if (fl & 128) { const n = 3 * (2 << (fl & 7)); f.pal = b.subarray(p, p + n); p += n; }
+      f.min = b[p++]; f.pos = p;
+      weiter();
+      if (f.pal && f.w && f.h && f.min < 12) roh.push(f);
+      gce = { delay: 0, trans: -1, disp: 0 };
+    } // andere Bytes: überspringen, manche Programme schreiben Füllbytes
+  }
+  if (!roh.length) throw new Error("Im GIF ist kein lesbares Bild.");
+  // Sehr große GIFs verkleinert ablegen, damit der Speicher reicht
+  const faktor = Math.min(1, Math.sqrt(speicherMax / (W * H * 4 * roh.length)));
+  const sw = Math.max(1, Math.floor(W * faktor)), sh = Math.max(1, Math.floor(H * faktor));
+  const bild = new Uint8ClampedArray(W * H * 4), bilder = [];
+  let alpha = false;
+  for (const f of roh) {
+    const vorher = f.disp === 3 ? bild.slice() : null;
+    const idx = lzwLesen(b, f.pos, f.min, f.w * f.h);
+    const zeilen = [];
+    if (f.inter) for (const [s, d] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = s; y < f.h; y += d) zeilen.push(y);
+    for (let z = 0, i = 0; z < f.h; z++) {
+      const y = f.y + (f.inter ? zeilen[z] : z);
+      for (let x = 0; x < f.w; x++, i++) {
+        const c = idx[i];
+        if (c === f.trans || c * 3 + 2 >= f.pal.length || y >= H || f.x + x >= W) continue;
+        const q = (y * W + f.x + x) * 4;
+        bild[q] = f.pal[c * 3]; bild[q + 1] = f.pal[c * 3 + 1]; bild[q + 2] = f.pal[c * 3 + 2]; bild[q + 3] = 255;
+      }
+    }
+    if (!alpha) for (let q = 3; q < bild.length; q += 4) if (!bild[q]) { alpha = true; break; }
+    bilder.push({ w: sw, h: sh, d: faktor < 1 ? skalieren({ w: W, h: H, d: bild }, { x: 0, y: 0, w: 1, h: 1 }, sw, sh, false, true) : bild.slice() });
+    if (f.disp === 2) {
+      for (let y = f.y; y < Math.min(H, f.y + f.h); y++) bild.fill(0, (y * W + f.x) * 4, (y * W + Math.min(W, f.x + f.w)) * 4);
+    } else if (vorher) bild.set(vorher);
+  }
+  // Wie die Browser: Bilddauer unter 2/100 s gilt als 10/100 s
+  return { w: W, h: H, alpha, bilder, dauern: roh.map(f => f.delay < 2 ? 10 : f.delay) };
+}
+
+function lzwLesen(b, p, min, anzahl) {
+  const aus = new Uint8Array(anzahl), vor = new Uint16Array(4096), end = new Uint8Array(4096), stapel = new Uint8Array(4097);
+  const clear = 1 << min, eoi = clear + 1;
+  for (let i = 0; i < clear; i++) end[i] = i;
+  let groesse = min + 1, naechster = eoi + 1, alt = -1, erstes = 0, bits = 0, n = 0, o = 0, rest = 0;
+  while (o < anzahl) {
+    while (n < groesse) {
+      if (!rest) { rest = b[p++]; if (!rest) return aus; }
+      if (p >= b.length) return aus;
+      bits |= b[p++] << n; n += 8; rest--;
+    }
+    let code = bits & (1 << groesse) - 1; bits >>>= groesse; n -= groesse;
+    if (code === clear) { groesse = min + 1; naechster = eoi + 1; alt = -1; continue; }
+    if (code === eoi) break;
+    if (alt < 0) { if (code >= clear) break; aus[o++] = erstes = code; alt = code; continue; }
+    if (code > naechster) break; // beschädigt: bis hierher behalten
+    const ein = code; let s = 0;
+    if (code === naechster) { stapel[s++] = erstes; code = alt; }
+    while (code >= clear) { stapel[s++] = end[code]; code = vor[code]; }
+    stapel[s++] = erstes = end[code];
+    while (s && o < anzahl) aus[o++] = stapel[--s];
+    if (naechster < 4096) {
+      vor[naechster] = alt; end[naechster++] = erstes;
+      if (naechster === 1 << groesse && groesse < 12) groesse++;
+    }
+    alt = ein;
+  }
+  return aus;
+}
+
+// ---------- Skalieren: Flächenmittel oder nächstes Pixel. a = Ausschnitt als Bruchteil des Bildes ----------
+function skalieren(q, a, W, H, hart, alpha) {
+  const aus = new Uint8ClampedArray(W * H * 4), s = q.d, sw = q.w, sh = q.h;
+  const x0 = a.x * sw, y0 = a.y * sh, dx = a.w * sw / W, dy = a.h * sh / H;
+  if (hart) {
+    for (let y = 0, o = 0; y < H; y++) {
+      const z = Math.min(sh - 1, Math.floor(y0 + (y + .5) * dy)) * sw;
+      for (let x = 0; x < W; x++, o += 4) {
+        const i = (z + Math.min(sw - 1, Math.floor(x0 + (x + .5) * dx))) * 4;
+        aus[o] = s[i]; aus[o + 1] = s[i + 1]; aus[o + 2] = s[i + 2]; aus[o + 3] = s[i + 3];
+      }
+    }
+    return aus;
+  }
+  const sum = new Float32Array(W * 4), zeile = new Float32Array(W * 4);
+  let inZeile = -1;
+  for (let y = 0; y < H; y++) {
+    const ya = y0 + y * dy, yb = Math.min(sh, ya + dy);
+    sum.fill(0);
+    let gy = 0;
+    for (let sy = Math.min(sh - 1, Math.floor(ya + 1e-6)); sy < yb - 1e-6; sy++) {
+      if (sy !== inZeile) { // Quellzeile waagerecht verdichten
+        inZeile = sy;
+        for (let x = 0, o = 0; x < W; x++, o += 4) {
+          const xa = x0 + x * dx, xb = Math.min(sw, xa + dx);
+          let r = 0, g = 0, b = 0, d = 0, gx = 0;
+          for (let sx = Math.min(sw - 1, Math.floor(xa + 1e-6)); sx < xb - 1e-6; sx++) {
+            const w = Math.min(xb, sx + 1) - Math.max(xa, sx), i = (sy * sw + sx) * 4;
+            const v = alpha ? w * s[i + 3] / 255 : w;
+            r += s[i] * v; g += s[i + 1] * v; b += s[i + 2] * v; d += v; gx += w;
+          }
+          zeile[o] = r / gx; zeile[o + 1] = g / gx; zeile[o + 2] = b / gx; zeile[o + 3] = d / gx;
+        }
+      }
+      const w = Math.min(yb, sy + 1) - Math.max(ya, sy);
+      for (let i = 0; i < sum.length; i++) sum[i] += zeile[i] * w;
+      gy += w;
+    }
+    for (let x = 0, o = y * W * 4, i = 0; x < W; x++, o += 4, i += 4) {
+      const d = sum[i + 3] || 1;
+      aus[o] = sum[i] / d; aus[o + 1] = sum[i + 1] / d; aus[o + 2] = sum[i + 2] / d; aus[o + 3] = sum[i + 3] / gy * 255;
+    }
+  }
+  return aus;
+}
+
+// ---------- Farbpalette: Median-Schnitt, dann k-Means. Häufigkeit gedämpft, damit kleine bunte Figuren ihre Farbe behalten ----------
+function histogrammNeu() { return { n: new Float64Array(32768), r: new Float64Array(32768), g: new Float64Array(32768), b: new Float64Array(32768) }; }
+function histogrammDazu(h, d) {
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    const k = d[i] >> 3 << 10 | d[i + 1] >> 3 << 5 | d[i + 2] >> 3;
+    h.n[k]++; h.r[k] += d[i]; h.g[k] += d[i + 1]; h.b[k] += d[i + 2];
+  }
+}
+function paletteBauen(h, anzahl) {
+  const P = [];
+  for (let k = 0; k < 32768; k++) if (h.n[k]) P.push({ c: [h.r[k] / h.n[k], h.g[k] / h.n[k], h.b[k] / h.n[k]], w: Math.pow(h.n[k], .6) });
+  if (!P.length) return [[0, 0, 0]];
+  const G = [2, 4, 3];
+  const kiste = t => {
+    let w = 0; const m = [0, 0, 0], v = [0, 0, 0];
+    for (const p of t) { w += p.w; for (let a = 0; a < 3; a++) m[a] += p.c[a] * p.w; }
+    for (let a = 0; a < 3; a++) m[a] /= w;
+    for (const p of t) for (let a = 0; a < 3; a++) v[a] += (p.c[a] - m[a]) ** 2 * p.w * G[a];
+    const achse = v[0] > v[1] ? (v[0] > v[2] ? 0 : 2) : (v[1] > v[2] ? 1 : 2);
+    return { t, m, achse, fehler: v[0] + v[1] + v[2] };
+  };
+  const K = [kiste(P)];
+  while (K.length < anzahl) {
+    let i = -1, max = 1e-6;
+    K.forEach((k, j) => { if (k.t.length > 1 && k.fehler > max) { max = k.fehler; i = j; } });
+    if (i < 0) break;
+    const k = K[i], a = k.achse, l = k.t.filter(p => p.c[a] <= k.m[a]), r = k.t.filter(p => p.c[a] > k.m[a]);
+    if (!l.length || !r.length) { k.fehler = 0; continue; }
+    K[i] = kiste(l); K.push(kiste(r));
+  }
+  let pal = K.map(k => k.m);
+  if (pal.length < P.length) for (let runde = 0; runde < 6; runde++) {
+    const s = pal.map(() => [0, 0, 0, 0]);
+    for (const p of P) {
+      const z = s[naechste(pal, p.c[0], p.c[1], p.c[2])];
+      z[0] += p.c[0] * p.w; z[1] += p.c[1] * p.w; z[2] += p.c[2] * p.w; z[3] += p.w;
+    }
+    pal = pal.map((c, i) => s[i][3] ? [s[i][0] / s[i][3], s[i][1] / s[i][3], s[i][2] / s[i][3]] : c);
+  }
+  return pal.map(c => c.map(Math.round));
+}
+function naechste(pal, r, g, b) {
+  let best = 0, min = Infinity;
+  for (let i = 0; i < pal.length; i++) {
+    const c = pal[i], x = c[0] - r, y = c[1] - g, z = c[2] - b, d = 2 * x * x + 4 * y * y + 3 * z * z;
+    if (d < min) { min = d; best = i; }
+  }
+  return best;
+}
+
+// ---------- GIF schreiben ----------
+class Bytes {
+  constructor() { this.b = new Uint8Array(1 << 16); this.n = 0; }
+  platz(k) { if (this.n + k > this.b.length) { const g = new Uint8Array(Math.max(this.b.length * 2, this.n + k)); g.set(this.b); this.b = g; } }
+  add(...v) { this.platz(v.length); for (const x of v) this.b[this.n++] = x; }
+  u16(v) { this.add(v & 255, v >> 8 & 255); }
+  text(s) { for (const c of s) this.add(c.charCodeAt(0)); }
+}
+
+const kinder = new Uint16Array(4096 * 256), benutzt = new Int32Array(4096);
+
+// Packt die Indizes px. gleich[i]=1: Pixel zeigt schon die richtige Farbe, darf also auch durchsichtig bleiben.
+// aehnlich[c]: Ersatzfarben, die bei verminderter Qualität ein bekanntes Muster verlängern dürfen.
+// Schreibt nach px zurück, was wirklich im GIF steht.
+function lzwSchreiben(aus, px, gleich, trans, min, aehnlich) {
+  const clear = 1 << min, eoi = clear + 1, N = px.length;
+  let groesse = min + 1, naechster = eoi + 1, nb = 0, bits = 0, n = 0, block = -1;
+  const byte = v => {
+    if (block < 0 || aus.n - block > 255) { if (block >= 0) aus.b[block] = 255; aus.platz(257); block = aus.n++; }
+    aus.b[aus.n++] = v;
+  };
+  const code = c => { bits |= c << n; n += groesse; while (n >= 8) { byte(bits & 255); bits >>>= 8; n -= 8; } };
+  const anfang = i => gleich && gleich[i] && (i + 1 >= N || gleich[i + 1]) ? trans : px[i];
+  aus.add(min);
+  code(clear);
+  let pre = px[0] = anfang(0);
+  for (let i = 1; i < N; i++) {
+    const c = px[i], basis = pre << 8;
+    let k = 0, w = c;
+    if (gleich && gleich[i]) { k = kinder[basis | trans]; if (k) w = trans; }
+    if (!k) k = kinder[basis | c];
+    if (!k && aehnlich && c !== trans) for (const e of aehnlich[c]) { k = kinder[basis | e]; if (k) { w = e; break; } }
+    if (k) { px[i] = w; pre = k; continue; }
+    code(pre);
+    const neu = px[i] = anfang(i);
+    if (naechster === 4096) {
+      code(clear);
+      for (let j = 0; j < nb; j++) kinder[benutzt[j]] = 0;
+      nb = 0; naechster = eoi + 1; groesse = min + 1;
+    } else {
+      if (naechster >= 1 << groesse) groesse++;
+      kinder[basis | neu] = naechster++; benutzt[nb++] = basis | neu;
+    }
+    pre = neu;
+  }
+  code(pre); code(eoi);
+  if (n > 0) byte(bits & 255);
+  aus.b[block] = aus.n - block - 1;
+  aus.add(0);
+  for (let j = 0; j < nb; j++) kinder[benutzt[j]] = 0;
+}
+
+const BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+  3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21].map(v => (v + .5) / 64 - .5);
+
+// o: {plan:[{key,cs}], ausschnitt, w, h, farben, qualitaet, raster, hart, alpha}; hole(key) -> Bild; takt(anteil) -> true bricht ab
+async function gifBauen(o, hole, takt) {
+  const { plan, w: W, h: H } = o, N = W * H;
+  const bild = key => skalieren(hole(key), o.ausschnitt, W, H, o.hart, o.alpha);
+
+  // 1. Palette aus höchstens 40 gleichmäßig verteilten Bildern; eine Farbe bleibt für „durchsichtig“ frei
+  const hist = histogrammNeu(), proben = Math.min(40, plan.length);
+  for (let i = 0; i < proben; i++) {
+    histogrammDazu(hist, bild(plan[Math.floor(i * plan.length / proben)].key));
+    if (await takt(.2 * i / proben)) return null;
+  }
+  const pal = paletteBauen(hist, o.farben - 1), trans = pal.length;
+  let min = 2; while (1 << min < pal.length + 1) min++;
+
+  // 2. Erlaubte Abweichung aus der Qualität
+  // Zeitlich muss mehr erlaubt sein als beim Ersetzen, sonst wird jede Ersatzfarbe im nächsten Bild wieder korrigiert.
+  const tol = (100 - o.qualitaet) * .7, tolZeit = 9 * tol * tol, tolFarbe = 9 * (tol * .6) ** 2;
+  const abstand = (a, b) => 2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2;
+  const aehnlich = tol ? pal.map((c, i) => pal.map((d, j) => [abstand(c, d), j]).filter(e => e[1] !== i && e[0] <= tolFarbe)
+    .sort((a, b) => a[0] - b[0]).slice(0, 12).map(e => e[1])) : null;
+
+  const lut = new Int16Array(262144).fill(-1);
+  const farbe = (r, g, b) => {
+    const k = r >> 2 << 12 | g >> 2 << 6 | b >> 2;
+    return lut[k] >= 0 ? lut[k] : lut[k] = naechste(pal, r & 252 | 2, g & 252 | 2, b & 252 | 2);
+  };
+  const grenze = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
+  const staerke = Math.min(64, 90 / Math.cbrt(pal.length));
+
+  // 3. Kopf
+  const aus = new Bytes();
+  aus.text("GIF89a"); aus.u16(W); aus.u16(H); aus.add(0xf0 | min - 1, 0, 0);
+  for (let i = 0; i < 1 << min; i++) aus.add(...(pal[i] || [0, 0, 0]));
+  aus.add(0x21, 0xff, 11); aus.text("NETSCAPE2.0"); aus.add(3, 1, 0, 0, 0);
+
+  // 4. Bilder: nur das Rechteck schreiben, in dem sich etwas ändert
+  const steht = new Int16Array(N).fill(-1), cur = new Int16Array(N);
+  let dauerPos = -1, dauer = 0, anzahl = 0;
+  for (let f = 0; f < plan.length; f++) {
+    const d = bild(plan[f].key);
+    const fs = o.raster === 2 ? new Float32Array((W + 2) * 3 * 2) : null;
+    let xa = W, xb = -1, ya = H, yb = -1;
+    for (let y = 0, i = 0; y < H; y++) {
+      const jetzt = fs && (y & 1) * (W + 2) * 3, dann = fs && (1 - (y & 1)) * (W + 2) * 3;
+      if (fs) fs.fill(0, dann, dann + (W + 2) * 3);
+      for (let x = 0; x < W; x++, i++) {
+        const q = i * 4, alt = steht[i];
+        let r = d[q], g = d[q + 1], b = d[q + 2], c;
+        if (d[q + 3] < 128) c = trans;
+        else {
+          let halten = false;
+          if (tolZeit && !o.alpha && alt >= 0) {
+            const p = pal[alt], u = p[0] - r, v = p[1] - g, w = p[2] - b;
+            halten = 2 * u * u + 4 * v * v + 3 * w * w <= tolZeit;
+          }
+          if (halten) c = alt;
+          else if (o.raster === 1) {
+            const m = BAYER[(y & 7) << 3 | x & 7] * staerke;
+            c = farbe(grenze(r + m), grenze(g + m), grenze(b + m));
+          } else if (fs) {
+            const e = jetzt + (x + 1) * 3;
+            r = grenze(r + fs[e]); g = grenze(g + fs[e + 1]); b = grenze(b + fs[e + 2]);
+            c = farbe(r, g, b);
+            const p = pal[c], u = dann + (x + 1) * 3;
+            for (let a = 0; a < 3; a++) {
+              const v = ((a ? a === 1 ? g : b : r) - p[a]) / 16;
+              fs[e + 3 + a] += v * 7; fs[u - 3 + a] += v * 3; fs[u + a] += v * 5; fs[u + 3 + a] += v;
+            }
+          } else c = farbe(r, g, b);
+        }
+        cur[i] = c;
+        if (c !== alt) { if (x < xa) xa = x; if (x > xb) xb = x; if (y < ya) ya = y; yb = y; }
+      }
+    }
+    if (xb < 0 && dauerPos >= 0 && dauer + plan[f].cs < 65536) dauer += plan[f].cs; // nichts geändert: voriges Bild länger zeigen
+    else {
+      if (dauerPos >= 0) { aus.b[dauerPos] = dauer & 255; aus.b[dauerPos + 1] = dauer >> 8; }
+      if (o.alpha || !f) { xa = ya = 0; xb = W - 1; yb = H - 1; } else if (xb < 0) xa = xb = ya = yb = 0;
+      const bw = xb - xa + 1, bh = yb - ya + 1, px = new Uint8Array(bw * bh), gleich = f && !o.alpha ? new Uint8Array(bw * bh) : null;
+      for (let y = 0, j = 0; y < bh; y++) for (let x = 0, i = (ya + y) * W + xa; x < bw; x++, i++, j++) {
+        px[j] = cur[i]; if (gleich && cur[i] === steht[i]) gleich[j] = 1;
+      }
+      aus.add(0x21, 0xf9, 4, (o.alpha ? 2 : 1) << 2 | 1); dauerPos = aus.n; dauer = plan[f].cs; aus.u16(0); aus.add(trans, 0);
+      aus.add(0x2c); aus.u16(xa); aus.u16(ya); aus.u16(bw); aus.u16(bh); aus.add(0);
+      lzwSchreiben(aus, px, gleich, trans, min, aehnlich);
+      if (o.alpha) steht.set(cur); // ganze Bilder: nur zum Erkennen gleicher Bilder
+      else for (let y = 0, j = 0; y < bh; y++) for (let x = 0, i = (ya + y) * W + xa; x < bw; x++, i++, j++) if (px[j] !== trans) steht[i] = px[j];
+      anzahl++;
+    }
+    if (await takt(.2 + .8 * (f + 1) / plan.length)) return null;
+  }
+  aus.b[dauerPos] = dauer & 255; aus.b[dauerPos + 1] = dauer >> 8;
+  aus.add(0x3b);
+  return { bytes: aus.b.slice(0, aus.n), anzahl };
+}
+
+// ---------- Worker-Anschluss ----------
+if (typeof WorkerGlobalScope !== "undefined") {
+  let vorrat = new Map(), auftrag = 0;
+  const kanal = new MessageChannel(), wartend = [];
+  kanal.port1.onmessage = () => wartend.shift()();
+  const luft = () => new Promise(ok => { wartend.push(ok); kanal.port2.postMessage(0); });
+  onmessage = async ({ data: m }) => {
+    try {
+      if (m.art === "stopp") auftrag = m.id;
+      else if (m.art === "leeren") vorrat = new Map();
+      else if (m.art === "bild") vorrat.set(m.key, m.bild);
+      else if (m.art === "behalten") { const s = new Set(m.keys); for (const k of vorrat.keys()) if (!s.has(k)) vorrat.delete(k); }
+      else if (m.art === "gif") {
+        const g = gifLesen(new Uint8Array(m.daten), 6e8);
+        vorrat = new Map(g.bilder.map((b, i) => [i, b]));
+        postMessage({ art: "gelesen", id: m.id, w: g.w, h: g.h, alpha: g.alpha, dauern: g.dauern });
+      } else if (m.art === "blick") {
+        const d = skalieren(vorrat.get(m.key), m.a, m.w, m.h, false, true);
+        postMessage({ art: "blick", id: m.id, d }, [d.buffer]);
+      } else if (m.art === "bauen") {
+        auftrag = m.id;
+        let zuletzt = performance.now();
+        const e = await gifBauen(m.o, k => vorrat.get(k), async anteil => {
+          if (performance.now() - zuletzt < 30) return false;
+          postMessage({ art: "stand", id: m.id, anteil });
+          await luft(); zuletzt = performance.now();
+          return auftrag !== m.id;
+        });
+        if (e) postMessage({ art: "fertig", id: m.id, bytes: e.bytes, anzahl: e.anzahl }, [e.bytes.buffer]);
+      }
+    } catch (f) { postMessage({ art: "fehler", id: m.id, text: f.message }); }
+  };
+}
+</script>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const FARBEN = [4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256], MINER = [60, 80, 120, 240];
+const RASTER = 60;               // Videobilder werden auf 1/60 s genau entnommen und gemerkt
+const SPEICHER = 9e8;            // Obergrenze für gemerkte Videobilder in Byte
+const worker = new Worker(URL.createObjectURL(new Blob([$("kern").textContent], { type: "text/javascript" })));
+
+let q = null;                    // Quelle: {art, name, bytes, url, w, h, dauer, ...}
+let ansicht = 1;                 // Vergrößerung der Vorschau, ändert nichts am GIF
+let von = 0, bis = 0;            // Schnitt in Sekunden
+let rahmen = { x: 0, y: 0, w: 1, h: 1 }, wunschBreite = 320; // Ausschnitt als Bruchteil des Bildes
+let lauf = 0, ladung = 0, timer = 0, gifUrl = "", ergebnis = null;
+const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+const setzeRadio = (n, v) => { document.querySelector(`input[name=${n}][value="${v}"]`).checked = true; };
+const zahl = (v, st = 0) => v.toLocaleString("de-DE", { minimumFractionDigits: st, maximumFractionDigits: st });
+const kb = b => b < 1e6 ? zahl(b / 1000, b < 1e4 ? 1 : 0) + " KB" : zahl(b / 1e6, 2) + " MB";
+
+// ---------- Datei öffnen ----------
+document.querySelectorAll("[data-oeffnen]").forEach(k => k.onclick = () => $("datei").click());
+$("datei").onchange = e => { if (e.target.files[0]) oeffnen(e.target.files[0]); e.target.value = ""; };
+let ziehtiefe = 0;
+addEventListener("dragenter", e => { e.preventDefault(); ziehtiefe++; document.body.classList.add("zieht"); });
+addEventListener("dragleave", () => { if (--ziehtiefe <= 0) { ziehtiefe = 0; document.body.classList.remove("zieht"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => {
+  e.preventDefault(); ziehtiefe = 0; document.body.classList.remove("zieht");
+  if (e.dataTransfer.files[0]) oeffnen(e.dataTransfer.files[0]);
+});
+
+async function oeffnen(datei) {
+  const id = ++ladung;
+  stoppen();
+  $("startfehler").hidden = true;
+  melde("Datei wird gelesen …");
+  const url = URL.createObjectURL(datei);
+  try {
+    const kopf = new Uint8Array(await datei.slice(0, 4).arrayBuffer());
+    const neu = String.fromCharCode(...kopf) === "GIF8" ? await gifOeffnen(datei, id) : await videoOeffnen(url, datei);
+    if (id !== ladung) { URL.revokeObjectURL(url); return; }
+    if (q) { URL.revokeObjectURL(q.url); for (const v of [q.video, q.zweit]) if (v) { v.removeAttribute("src"); v.load(); } }
+    if (neu.art === "video") worker.postMessage({ art: "leeren" });
+    q = { ...neu, name: datei.name, bytes: datei.size, url };
+    einrichten();
+  } catch (f) {
+    URL.revokeObjectURL(url);
+    if (id !== ladung) return;
+    if (!q) { $("werkstatt").hidden = true; $("start").hidden = false; $("startfehler").textContent = f.message; $("startfehler").hidden = false; }
+    else melde(f.message, true);
+  }
+}
+
+const antworten = new Map();
+async function gifOeffnen(datei) {
+  const id = "g" + ladung, daten = await datei.arrayBuffer();
+  const m = await new Promise((ok, nein) => { antworten.set(id, { ok, nein }); worker.postMessage({ art: "gif", id, daten }, [daten]); });
+  const beginn = []; let t = 0;
+  for (const d of m.dauern) { beginn.push(t); t += d; }
+  return { art: "gif", w: m.w, h: m.h, alpha: m.alpha, dauern: m.dauern, beginn, dauer: t / 100, fps: m.dauern.length / (t / 100) };
+}
+
+function videoOeffnen(url, datei) {
+  return new Promise((ok, nein) => {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    let uhr = 0, vorbei = false;
+    const schluss = async () => {
+      if (vorbei) return;
+      vorbei = true; clearTimeout(uhr);
+      const text = await warumNicht(datei, v);
+      v.onerror = v.onloadeddata = v.onloadedmetadata = null; v.removeAttribute("src"); v.load();
+      nein(new Error(text));
+    };
+    v.onerror = schluss;
+    // Safari bleibt bei manchen WebM stumm stehen, statt einen Fehler zu melden
+    v.onloadedmetadata = () => {
+      uhr = setTimeout(() => {
+        if (v.readyState > 1) return;
+        if (v.buffered.length && v.buffered.start(0) > .05) v.currentTime = v.buffered.start(0) + .02; // erstes Bild kommt erst später
+        uhr = setTimeout(() => { if (v.readyState < 2) schluss(); }, 5000);
+      }, v.duration ? 1000 : 300);
+    };
+    v.onloadeddata = async () => {
+      v.onloadeddata = null; clearTimeout(uhr);
+      if (vorbei) return;
+      if (!v.videoWidth) return schluss();
+      if (!isFinite(v.duration)) await springe(v, 1e7); // Bildschirmaufnahmen ohne Längenangabe
+      if (!isFinite(v.duration) || !v.duration) return schluss();
+      // Herausgeschnittene Stücke beginnen manchmal nicht bei 0: die leere Zeit davor weglassen
+      const beginn = v.buffered.length && v.buffered.start(0) > .05 && v.buffered.start(0) < v.duration - .05 ? v.buffered.start(0) : 0;
+      vorbei = true; v.onerror = null;
+      ok({ art: "video", video: v, w: v.videoWidth, h: v.videoHeight, versatz: beginn, dauer: v.duration - beginn, fps: 30, alpha: false, gemerkt: new Set(), stufe: 0 });
+    };
+    v.src = url;
+  });
+}
+
+async function warumNicht(datei, v) {
+  const kopf = datei ? new TextDecoder("latin1").decode(await datei.slice(0, 300000).arrayBuffer()) : "";
+  const matroska = kopf.startsWith("\x1aE\xdf\xa3"), spur = matroska && (kopf.match(/V_(AV1|VP8|VP9|MPEG4\/ISO\/AVC|MPEGH\/ISO\/HEVC)/) || [])[1];
+  if (v.readyState > 1 && !v.videoWidth || matroska && !spur && kopf.includes("A_")) return "In dieser Datei ist nur Ton, kein Bild.";
+  if (spur) return `Dieses Video ist mit ${{ "MPEG4/ISO/AVC": "H.264", "MPEGH/ISO/HEVC": "HEVC" }[spur] || spur} gepackt, und das kann dieser Browser hier nicht abspielen. Öffne die GIF-Werkstatt in Chrome, dort geht es meistens.`;
+  return "Diese Datei kann der Browser nicht lesen. MP4, MOV, WebM und GIF gehen.";
+}
+
+function springe(v, t) {
+  return new Promise(ok => {
+    if (v.readyState > 1 && !v.seeking && Math.abs(v.currentTime - t) < 1e-4) return ok(); // steht schon dort
+    const fertig = () => { clearTimeout(z); v.removeEventListener("seeked", fertig); ok(); };
+    const z = setTimeout(fertig, 4000);
+    v.addEventListener("seeked", fertig);
+    v.currentTime = t;
+  });
+}
+
+// ---------- Regler ----------
+function einrichten() {
+  $("start").hidden = true; $("werkstatt").hidden = false;
+  $("dateiname").textContent = q.name; $("dateiname").title = q.name;
+  ergebnis = null; $("gif").hidden = true; $("gif").removeAttribute("src");
+  $("groesse").textContent = "…"; $("vergleich").textContent = ""; $("masse").textContent = "";
+  veraltet();
+  $("origvideo").removeAttribute("src"); $("origbild").removeAttribute("src");
+  $(q.art === "gif" ? "origbild" : "origvideo").src = q.url;
+
+  const lang = q.art === "video" && q.dauer > 15;
+  von = 0; bis = lang ? 10 : q.dauer;
+  zug = null; blickAn = false; ansicht = 1;
+  $("schnitt").hidden = q.dauer < .2;
+  $("zeitHinweis").hidden = !lang;
+  $("zeitHinweis").textContent = `Voreingestellt sind die ersten 10 s von ${zeit(q.dauer)}${q.dauer < 60 ? " s" : ""}.`;
+  $("fps").max = q.art === "gif" ? Math.max(1, Math.min(50, Math.round(q.fps))) : 30;
+  if (!$("miner").checked) $("fps").value = q.art === "gif" ? $("fps").max : 10;
+  rahmen = { x: 0, y: 0, w: 1, h: 1 }; griffel = null;
+  zoomen(1);
+  wunschBreite = q.art === "gif" ? q.w : 320;
+  breiteEinrichten(wunschBreite);
+  zeigen(); aendern(); streifenNeu();
+}
+
+// Auf ganze Pixel der Quelle gerundet, sonst würde Pixel-Art beim Zuschneiden unscharf
+function ausschnitt() {
+  const w = Math.max(1, Math.round(rahmen.w * q.w)), h = Math.max(1, Math.round(rahmen.h * q.h));
+  return { x: Math.min(q.w - w, Math.round(rahmen.x * q.w)) / q.w, y: Math.min(q.h - h, Math.round(rahmen.y * q.h)) / q.h, w: w / q.w, h: h / q.h };
+}
+const istFrei = () => !$("miner").checked && radio("format") === "frei";
+function verhaeltnis() { // Breite zu Höhe des Rahmens, beide als Bruchteil des Bildes
+  if (istFrei()) return rahmen.w / rahmen.h;
+  const r = ($("miner").checked ? 1 : +radio("format") || q.w / q.h) / (q.w / q.h);
+  return Math.abs(r - 1) < .005 ? 1 : r;
+}
+const zoomJetzt = () => 1 / Math.max(rahmen.w, rahmen.h);
+// Größter Rahmen im gewünschten Format, geteilt durch den Zoom. Der Punkt (px, py) des Rahmens bleibt stehen, sonst die Mitte.
+function zoomen(z, px = .5, py = .5) {
+  const r = verhaeltnis(), g = 1 / klemme(z, 1, 10), w = g * Math.min(1, r), h = g * Math.min(1, 1 / r);
+  rahmen = { x: klemme(rahmen.x + (rahmen.w - w) * px, 0, 1 - w), y: klemme(rahmen.y + (rahmen.h - h) * py, 0, 1 - h), w, h };
+}
+
+function breiteEinrichten(wunsch) {
+  const r = $("breite");
+  if ($("miner").checked) { r.min = 0; r.max = 3; r.step = 1; r.value = Math.max(0, MINER.findLastIndex(b => b <= wunsch)); }
+  else {
+    const max = Math.max(1, Math.min(1280, Math.round(q.w * ausschnitt().w)));
+    r.step = 1; r.min = Math.min(32, max); r.max = max; r.value = Math.min(wunsch, max);
+  }
+}
+
+function werte() {
+  const a = ausschnitt(), miner = $("miner").checked;
+  const w = miner ? MINER[$("breite").value] : +$("breite").value;
+  const h = miner ? w : Math.max(1, Math.round(w * (q.h * a.h) / (q.w * a.w)));
+  return { a, w, h, miner, fps: +$("fps").value, farben: FARBEN[$("farben").value], qualitaet: +$("qualitaet").value,
+    raster: +radio("raster"), hart: $("pixel").checked, von, bis };
+}
+
+function beschriften(e) {
+  const setze = (id, t) => { $(id + "Wert").textContent = t; $(id).setAttribute("aria-valuetext", t); };
+  setze("breite", `${e.w} × ${e.h} px`);
+  setze("qualitaet", e.qualitaet === 100 ? "ohne Verlust" : e.qualitaet + " %");
+  setze("fps", q.art === "gif" && $("fps").value === $("fps").max ? `${e.fps}, wie Original` : String(e.fps));
+  setze("farben", String(e.farben));
+  schnittZeigen();
+  $("formatfeld").hidden = e.miner;
+  $("zoom").value = zoomJetzt() * 100;
+  setze("zoom", `${zahl(zoomJetzt() * 100)} %`);
+  let fest = false;
+  for (const [id, lage, frei, anfang, ende] of [["lageX", rahmen.x, 1 - rahmen.w, "ganz links", "ganz rechts"], ["lageY", rahmen.y, 1 - rahmen.h, "ganz oben", "ganz unten"]]) {
+    const geht = frei > .001, v = geht ? Math.round(lage / frei * 100) : 50;
+    $(id).disabled = !geht; if (!geht) fest = true;
+    $(id).value = geht ? lage / frei * 100 : 50;
+    setze(id, !geht ? "ganzes Bild" : v === 50 ? "Mitte" : v === 0 ? anfang : v === 100 ? ende : v + " %");
+  }
+  $("lageHinweis").hidden = !fest;
+  rahmenZeigen();
+}
+
+$("regler").addEventListener("input", ev => {
+  const t = ev.target;
+  if (radio("zeige") === "original") setzeRadio("zeige", "gif"); // sonst bliebe die Änderung unsichtbar
+  blickAn = false; zeigen();
+  if (t.id === "breite" && !$("miner").checked) wunschBreite = +t.value;
+  if (t.id === "zoom") zoomen(t.value / 100);
+  if (t.id === "lageX") rahmen.x = t.value / 100 * (1 - rahmen.w);
+  if (t.id === "lageY") rahmen.y = t.value / 100 * (1 - rahmen.h);
+  if (t.id === "miner" || t.name === "format") zoomen(zoomJetzt());
+  if (t.id === "miner" && t.checked) { breiteEinrichten(120); $("fps").value = 8; $("farben").value = FARBEN.indexOf(32); }
+  else if (!$("miner").checked) breiteEinrichten(wunschBreite);
+  if (["zoom", "lageX", "lageY", "miner"].includes(t.id) || t.name === "format") ausschnittBlick();
+  aendern();
+});
+
+// Solange neu gerechnet wird, lässt sich das alte GIF nicht sichern
+function veraltet() {
+  $("ergebnis").classList.add("alt");
+  $("laden").setAttribute("aria-disabled", "true"); $("laden").removeAttribute("href");
+}
+function aendern() {
+  beschriften(werte());
+  stoppen();
+  veraltet();
+  clearTimeout(timer);
+  timer = setTimeout(rechnen, 60);
+}
+function stoppen() { clearTimeout(timer); worker.postMessage({ art: "stopp", id: ++lauf }); }
+
+// ---------- Zuschneiden im Bild ----------
+let griffel = null;              // laufendes Ziehen am Rahmen
+function rahmenZeigen() {
+  const a = ausschnitt(), r = $("rahmen");
+  for (const [k, v] of [["left", a.x], ["top", a.y], ["width", a.w], ["height", a.h]]) r.style[k] = v * 100 + "%";
+  r.classList.toggle("frei", istFrei());
+}
+const ausschnittBlick = () => { veraltet(); wunsch = { t: von }; bilderHolen(); }; // sofort ein Standbild, das GIF folgt
+function rahmenGeaendert() { // während der Bewegung nur anzeigen, gerechnet wird am Ende
+  if (!$("miner").checked) breiteEinrichten(wunschBreite);
+  stoppen(); melde(""); veraltet();
+  beschriften(werte());
+  ausschnittBlick();
+}
+const bildpunkt = ev => { const r = $("zuschnitt").getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
+
+$("rahmen").addEventListener("pointerdown", ev => {
+  if (ev.button || griffel) return;
+  ev.preventDefault(); $("rahmen").focus({ preventScroll: true });
+  const [x, y] = bildpunkt(ev), d = ev.target.dataset, ecke = ev.target !== $("rahmen");
+  griffel = { pointer: ev.pointerId, x, y, dx: ecke ? +d.x : 0, dy: ecke ? +d.y : 0, ecke, start: { ...rahmen }, r: verhaeltnis(), geaendert: false };
+  $("rahmen").setPointerCapture(ev.pointerId);
+});
+$("rahmen").addEventListener("pointermove", ev => {
+  const g = griffel;
+  if (!g || ev.pointerId !== g.pointer) return;
+  const [x, y] = bildpunkt(ev), s = g.start, mx = x - g.x, my = y - g.y;
+  if (!g.geaendert && !mx && !my) return;
+  if (!g.ecke) rahmen = { ...s, x: klemme(s.x + mx, 0, 1 - s.w), y: klemme(s.y + my, 0, 1 - s.h) };
+  else { // die gegenüberliegende Seite bleibt stehen
+    const platzX = g.dx < 0 ? s.x + s.w : 1 - s.x, platzY = g.dy < 0 ? s.y + s.h : 1 - s.y;
+    let w = s.w + mx * g.dx, h = s.h + my * g.dy;
+    if (istFrei()) { w = klemme(w, Math.min(.1, s.w), platzX); h = klemme(h, Math.min(.1, s.h), platzY); }
+    else { w = klemme(Math.max(w, h * g.r), .1 * Math.min(1, g.r), Math.min(platzX, platzY * g.r)); h = w / g.r; }
+    rahmen = { x: g.dx < 0 ? s.x + s.w - w : s.x, y: g.dy < 0 ? s.y + s.h - h : s.y, w, h };
+  }
+  g.geaendert = true;
+  rahmenGeaendert();
+});
+function rahmenLos(ev) {
+  if (!griffel || ev.pointerId !== griffel.pointer) return;
+  const neu = griffel.geaendert;
+  griffel = null;
+  if (neu) aendern();
+}
+$("rahmen").addEventListener("pointerup", rahmenLos);
+$("rahmen").addEventListener("pointercancel", rahmenLos);
+$("rahmen").addEventListener("keydown", ev => {
+  const r = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key], n = ev.shiftKey ? 10 : 1;
+  if (!r) return;
+  ev.preventDefault();
+  rahmen.x = klemme(rahmen.x + r[0] * n / q.w, 0, 1 - rahmen.w); rahmen.y = klemme(rahmen.y + r[1] * n / q.h, 0, 1 - rahmen.h);
+  aendern(); ausschnittBlick();
+});
+// Beim Zuschneiden läuft nur das gewählte Stück des Videos
+$("origvideo").addEventListener("timeupdate", () => {
+  const v = $("origvideo");
+  if (q && radio("zeige") === "rahmen" && !v.seeking && (v.currentTime < q.versatz + von - .1 || v.currentTime > q.versatz + bis)) v.currentTime = q.versatz + von;
+});
+
+// ---------- Schnitt ----------
+const KURZ = .1;                 // kürzestes Stück in Sekunden
+let zug = null, blickAn = false; // zug: laufendes Ziehen; blickAn: Bühne zeigt das Bild an der Schnittstelle
+const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
+const zeit = t => {
+  const h = Math.round(t * 100);
+  if (q.dauer < 60) return zahl(h / 100, 2);
+  return `${Math.floor(h / 6000)}:${(h % 6000 / 100).toFixed(2).padStart(5, "0").replace(".", ",")}`;
+};
+const zeitLesen = s => { // „2,5“, „2.5“ oder „1:05,5“
+  const m = s.trim().match(/^(?:(\d+):)?(\d+(?:[.,]\d*)?|[.,]\d+)\s*s?$/);
+  return m ? (+m[1] || 0) * 60 + +m[2].replace(",", ".") : NaN;
+};
+// GIFs rasten an ihren Bildwechseln ein, Videos alle 0,05 s
+function raste(t) {
+  if (q.art === "gif") {
+    let best = q.dauer;
+    for (const b of q.beginn) if (Math.abs(b / 100 - t) < Math.abs(best - t)) best = b / 100;
+    return best;
+  }
+  return t > q.dauer - .025 ? q.dauer : Math.max(0, Math.round(t * 20) / 20);
+}
+
+function schnittZeigen() {
+  const a = von / q.dauer * 100, b = bis / q.dauer * 100;
+  $("wegVon").style.width = a + "%"; $("wegBis").style.width = 100 - b + "%";
+  $("fenster").style.left = a + "%"; $("fenster").style.width = b - a + "%";
+  $("von").value = zeit(von); $("bis").value = zeit(bis); $("laenge").value = zeit(bis - von);
+  $("ganz").disabled = !von && bis === q.dauer;
+  for (const [g, t] of [[$("griffVon"), von], [$("griffBis"), bis]]) {
+    g.setAttribute("aria-valuemin", 0); g.setAttribute("aria-valuemax", q.dauer.toFixed(2));
+    g.setAttribute("aria-valuenow", t.toFixed(2)); g.setAttribute("aria-valuetext", zeit(t) + (q.dauer < 60 ? " Sekunden" : ""));
+  }
+}
+
+// Setzt den Schnitt und zeigt das Bild an der bewegten Stelle. Gibt zurück, ob sich etwas geändert hat.
+function schneide(a, b, stelle) {
+  const kurz = Math.min(KURZ, q.dauer);
+  if (stelle === "bis") { a = klemme(a, 0, q.dauer - kurz); b = klemme(b, a + kurz, q.dauer); }
+  else { b = klemme(b, kurz, q.dauer); a = klemme(a, 0, b - kurz); }
+  const rund = x => x === q.dauer ? x : Math.round(x * 100) / 100;
+  a = rund(a); b = rund(b);
+  if (a === von && b === bis) return false;
+  von = a; bis = b;
+  $("zeitHinweis").hidden = true;
+  schnittZeigen();
+  if (radio("zeige") !== "original") wunsch = { t: stelle === "bis" ? Math.max(von, bis - .02) : von };
+  bilderHolen();
+  return true;
+}
+
+$("spur").addEventListener("pointerdown", ev => {
+  if (ev.button || zug) return;
+  ev.preventDefault();
+  const r = $("bahn").getBoundingClientRect(), t = (ev.clientX - r.left) / r.width * q.dauer, griff = ev.target.closest(".griff");
+  const art = griff ? (griff.id === "griffVon" ? "von" : "bis") : "beides", lang = bis - von;
+  if (griff) griff.focus({ preventScroll: true }); else document.activeElement.blur();
+  zug = { art, lang, pointer: ev.pointerId, geaendert: false, versatz: art === "bis" ? t - bis : t - von };
+  $("spur").setPointerCapture(ev.pointerId); $("spur").classList.add("zieht");
+  // Neben das Stück geklickt: es springt mittig dorthin
+  if (!griff && (t < von || t > bis)) { zug.versatz = lang / 2; ziehe(ev); }
+});
+function ziehe(ev) {
+  if (!zug || ev.pointerId !== zug.pointer) return;
+  const r = $("bahn").getBoundingClientRect(), t = (ev.clientX - r.left) / r.width * q.dauer - zug.versatz;
+  let neu;
+  if (zug.art === "von") neu = schneide(raste(t), bis, "von");
+  else if (zug.art === "bis") neu = schneide(von, raste(t), "bis");
+  else { const a = raste(klemme(t, 0, q.dauer - zug.lang)); neu = schneide(a, a + zug.lang > q.dauer - .005 ? q.dauer : raste(a + zug.lang), "von"); }
+  if (neu && !zug.geaendert) { zug.geaendert = true; stoppen(); melde(""); veraltet(); }
+}
+function loslassen(ev) {
+  if (!zug || ev.pointerId !== zug.pointer) return;
+  const neu = zug.geaendert;
+  zug = null; $("spur").classList.remove("zieht");
+  if (neu) aendern();
+  bilderHolen();
+}
+$("spur").addEventListener("pointermove", ziehe);
+$("spur").addEventListener("pointerup", loslassen);
+$("spur").addEventListener("pointercancel", loslassen);
+
+for (const art of ["von", "bis"]) $(art === "von" ? "griffVon" : "griffBis").addEventListener("keydown", ev => {
+  const r = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[ev.key], t = art === "von" ? von : bis;
+  let z;
+  if (ev.key === "Home") z = 0; else if (ev.key === "End") z = q.dauer;
+  else if (!r) return;
+  else if (ev.shiftKey) z = raste(t + r);
+  else if (q.art === "gif") { const p = [...q.beginn.map(b => b / 100), q.dauer]; z = r > 0 ? p.find(x => x > t + .001) ?? q.dauer : p.findLast(x => x < t - .001) ?? 0; }
+  else z = raste(t + r * .05);
+  ev.preventDefault();
+  if (art === "von" ? schneide(z, bis, "von") : schneide(von, z, "bis")) aendern();
+});
+
+for (const id of ["von", "bis", "laenge"]) {
+  $(id).onfocus = () => $(id).select();
+  $(id).onkeydown = ev => { if (ev.key === "Enter") { $(id).blur(); } };
+  $(id).onchange = () => {
+    let t = zeitLesen($(id).value), neu = false;
+    if (isFinite(t)) {
+      t = t > q.dauer - .01 ? q.dauer : Math.round(t * 100) / 100;
+      const l = bis - von; // Anfang hinter das Ende getippt (oder umgekehrt): das ganze Stück wandert mit
+      if (id === "von") neu = t < bis ? schneide(t, bis, "von") : schneide(Math.min(t, q.dauer - l), Math.min(t + l, q.dauer), "von");
+      else if (id === "bis") neu = t > von ? schneide(von, t, "bis") : schneide(Math.max(0, t - l), Math.max(t, l), "bis");
+      else { // Länge: das Ende wandert; reicht der Rest nicht, rückt der Anfang vor
+        t = Math.max(t, Math.min(KURZ, q.dauer));
+        const b = von + t > q.dauer - .01 ? q.dauer : von + t;
+        neu = schneide(b === q.dauer ? Math.max(0, q.dauer - t) : von, b, "bis");
+      }
+    }
+    schnittZeigen();
+    if (neu) aendern();
+  };
+}
+$("ganz").onclick = () => { if (schneide(0, q.dauer, "von")) aendern(); };
+
+// Einzelbilder für Bühne und Bildstreifen. Das Bild an der Schnittstelle geht vor, der Streifen füllt sich nebenher.
+let wunsch = null, kacheln = [], holt = false, blickNr = 0, streifenBreite = 0;
+async function bilderHolen() {
+  if (holt) return;
+  holt = true;
+  while (wunsch || kacheln.length && !zug) {
+    const s = q, w = wunsch, k = w ? null : kacheln.shift();
+    wunsch = null;
+    try {
+      if (w) {
+        const a = ausschnitt(), f = Math.min(1, 800 / Math.max(s.w * a.w, s.h * a.h));
+        const b = await einzelbild(s, w.t, a, Math.max(1, Math.round(s.w * a.w * f)), Math.max(1, Math.round(s.h * a.h * f)));
+        if (s !== q) continue;
+        const c = $("blick"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0);
+        if (zug || $("ergebnis").classList.contains("alt")) { blickAn = true; zeigen(); }
+      } else {
+        const b = await einzelbild(s, k.t, { x: 0, y: 0, w: 1, h: 1 }, k.w, k.h);
+        if (s === q && k.c.width === k.breite) k.c.getContext("2d").drawImage(b, k.x, 0);
+      }
+    } catch { /* Quelle wurde gewechselt */ }
+  }
+  holt = false;
+}
+
+async function einzelbild(s, t, a, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d");
+  if (s.art === "gif") {
+    const id = "b" + ++blickNr, key = Math.max(0, s.beginn.findLastIndex(b => b <= t * 100 + .01));
+    const m = await new Promise((ok, nein) => { antworten.set(id, { ok, nein }); worker.postMessage({ art: "blick", id, key, a, w, h }); });
+    x.putImageData(new ImageData(m.d, w, h), 0, 0);
+  } else { // eigenes Videoelement, damit das Entnehmen der GIF-Bilder nicht gestört wird
+    if (!s.zweit) s.zweit = (await videoOeffnen(s.url)).video;
+    await springe(s.zweit, s.versatz + Math.min(s.dauer - .001, (Math.floor(t * RASTER + 1e-6) + .5) / RASTER));
+    x.imageSmoothingQuality = "high";
+    x.drawImage(s.zweit, a.x * s.w, a.y * s.h, a.w * s.w, a.h * s.h, 0, 0, w, h);
+  }
+  return c;
+}
+
+function streifenNeu() {
+  if (!q || $("schnitt").hidden) return;
+  const c = $("streifen"), p = Math.min(2, devicePixelRatio || 1), h = Math.round(c.clientHeight * p);
+  streifenBreite = c.clientWidth;
+  c.width = Math.round(streifenBreite * p); c.height = h; // leert den Streifen
+  if (!c.width || !h) return;
+  const n = klemme(Math.round(c.width / (h * q.w / q.h)), 1, 40), w = Math.ceil(c.width / n);
+  kacheln = [];
+  for (let i = 0; i < n; i++) kacheln.push({ c, breite: c.width, x: Math.round(i * c.width / n), w, h, t: (i + .5) / n * q.dauer });
+  bilderHolen();
+}
+let streifenTimer = 0;
+new ResizeObserver(() => {
+  if ($("streifen").clientWidth === streifenBreite) return;
+  clearTimeout(streifenTimer); streifenTimer = setTimeout(streifenNeu, 250);
+}).observe($("bahn"));
+
+// ---------- Rechnen ----------
+function planen(e) { // welche Bilder wie lange (Hundertstelsekunden)
+  const plan = [];
+  if (q.art === "gif" && e.fps >= +$("fps").max) {
+    q.dauern.forEach((d, i) => {
+      const a = Math.max(q.beginn[i], Math.round(e.von * 100)), b = Math.min(q.beginn[i] + d, Math.round(e.bis * 100));
+      if (b - a >= 2) plan.push({ key: i, cs: b - a });
+    });
+    if (plan.length) return plan;
+  }
+  const ganz = Math.max(2, Math.round((e.bis - e.von) * 100)), start = k => Math.round(k * 100 / e.fps);
+  for (let k = 0; start(k) < ganz - 1; k++) { // das letzte Bild füllt nur den Rest, so stimmt die Länge genau
+    const t = e.von + k / e.fps, cs = (start(k + 1) < ganz - 1 ? start(k + 1) : ganz) - start(k);
+    const key = q.art === "gif" ? Math.max(0, q.beginn.findLastIndex(b => b <= t * 100 + .01))
+      : Math.min(Math.max(0, Math.ceil(q.dauer * RASTER) - 1), Math.floor(t * RASTER + 1e-6));
+    plan.push({ key, cs });
+  }
+  return plan;
+}
+
+async function rechnen() {
+  const id = lauf, quelle = q, e = werte(), plan = planen(e);
+  if (q.art === "video" && !await entnehmen(id, quelle, e, plan)) return;
+  if (id !== lauf) return;
+  fortschritt("GIF wird gebaut", 0);
+  worker.postMessage({ art: "bauen", id, o: { plan, ausschnitt: e.a, w: e.w, h: e.h, farben: e.farben, qualitaet: e.qualitaet, raster: e.raster, hart: e.hart, alpha: q.alpha } });
+}
+
+// Fehlende Videobilder holen. Schon geholte bleiben im Worker, deshalb reagieren die meisten Regler sofort.
+async function entnehmen(id, s, e, plan) {
+  const lang = Math.max(s.w, s.h), noetig = Math.max(e.w / e.a.w, e.h / e.a.h) / lang;
+  const stufe = [320, 640, 960, 1280, 1920].find(x => x >= Math.min(1, noetig) * lang) || lang;
+  const keys = [...new Set(plan.map(p => p.key))];
+  const ziel = Math.max(stufe, s.stufe), faktorFuer = x => Math.min(1, x / lang), platz = (x, n) => s.w * s.h * faktorFuer(x) ** 2 * 4 * n;
+  let nehmen = ziel;
+  if (platz(ziel, keys.length) > SPEICHER) nehmen = stufe;
+  if (platz(nehmen, keys.length) > SPEICHER) {
+    melde("Das ist zu viel für den Arbeitsspeicher. Schneide ein kürzeres Stück oder stelle Skalierung oder Bilder pro Sekunde niedriger.", true);
+    return false;
+  }
+  if (nehmen !== s.stufe) { worker.postMessage({ art: "leeren" }); s.gemerkt.clear(); s.stufe = nehmen; }
+  const fehlen = keys.filter(k => !s.gemerkt.has(k));
+  if (platz(nehmen, s.gemerkt.size + fehlen.length) > SPEICHER) {
+    worker.postMessage({ art: "behalten", keys }); const b = new Set(keys);
+    for (const k of s.gemerkt) if (!b.has(k)) s.gemerkt.delete(k);
+  }
+  if (!fehlen.length) return true;
+  const c = document.createElement("canvas"), f = faktorFuer(nehmen);
+  c.width = Math.max(1, Math.round(s.w * f)); c.height = Math.max(1, Math.round(s.h * f));
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.imageSmoothingQuality = "high";
+  // Nur ein Durchgang steuert das Video; ein neuer wartet, bis der alte seinen Sprung beendet hat
+  const vorher = s.sprung || Promise.resolve();
+  let frei; s.sprung = new Promise(ok => frei = ok);
+  await vorher;
+  try {
+    for (let i = 0; i < fehlen.length; i++) {
+      if (id !== lauf) return false;
+      fortschritt(`Bild ${i + 1} von ${fehlen.length} aus dem Video holen`, i / fehlen.length);
+      await springe(s.video, s.versatz + Math.min(s.dauer - .001, (fehlen[i] + .5) / RASTER));
+      if (s !== q) return false;
+      x.clearRect(0, 0, c.width, c.height);
+      x.drawImage(s.video, 0, 0, c.width, c.height);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      for (let p = 3; !s.alpha && p < d.length; p += 4) if (d[p] < 128) s.alpha = true; // WebM kann durchsichtig sein
+      if (s.stufe !== nehmen) return false;
+      worker.postMessage({ art: "bild", key: fehlen[i], bild: { w: c.width, h: c.height, d } }, [d.buffer]);
+      s.gemerkt.add(fehlen[i]);
+    }
+  } finally { frei(); }
+  return id === lauf;
+}
+
+worker.onerror = () => melde("Der Rechenkern ist abgestürzt. Lade die Seite neu.", true);
+worker.onmessage = ({ data: m }) => {
+  const w = antworten.get(m.id);
+  if (w) { antworten.delete(m.id); m.art === "fehler" ? w.nein(new Error(m.text)) : w.ok(m); return; }
+  if (m.id !== lauf) return;
+  if (m.art === "stand") fortschritt("GIF wird gebaut", m.anteil);
+  else if (m.art === "fehler") melde("Das GIF ließ sich nicht bauen: " + m.text, true);
+  else if (m.art === "fertig") fertig(m);
+};
+
+function fertig(m) {
+  const e = werte(), alt = gifUrl, n = m.bytes.length;
+  gifUrl = URL.createObjectURL(new Blob([m.bytes], { type: "image/gif" }));
+  ergebnis = { w: e.w, h: e.h, miner: e.miner };
+  $("gif").src = gifUrl;
+  if (alt) setTimeout(() => URL.revokeObjectURL(alt), 2000);
+  $("ergebnis").classList.remove("alt");
+  $("groesse").textContent = kb(n);
+  const p = Math.round((n / q.bytes - 1) * 100), b = document.createElement("b");
+  b.textContent = p < 0 ? `${-p} % kleiner` : p > 0 ? `${zahl(p)} % größer` : "gleich groß"; b.className = p > 0 ? "mehr" : "";
+  $("vergleich").replaceChildren(`Original ${kb(q.bytes)}, `, b);
+  $("masse").textContent = `${e.w} × ${e.h} px, ${m.anzahl} ${m.anzahl === 1 ? "Bild" : "Bilder"}, ${zahl(e.bis - e.von, 2)} s`;
+  const l = $("laden");
+  l.href = gifUrl; l.download = `${q.name.replace(/\.[^.]+$/, "")}-${e.w}x${e.h}.gif`; l.removeAttribute("aria-disabled");
+  blickAn = false; wunsch = null;
+  melde(""); zeigen();
+}
+
+// ---------- Anzeige ----------
+function melde(t, fehler) { $("balken").hidden = true; $("meldung").textContent = t; $("meldung").className = fehler ? "fehler" : ""; }
+function fortschritt(t, a) { $("balken").hidden = false; $("balken").value = a; $("meldung").textContent = t; $("meldung").className = ""; }
+
+function zeigen() {
+  if (!q) return;
+  const art = radio("zeige"), schneidet = art === "rahmen", orig = art !== "gif", erg = art !== "original"; // beim Zuschneiden: beides nebeneinander
+  const video = q.art === "video", ov = $("origvideo"), blick = blickAn && erg, b = $("buehne");
+  $("blick").hidden = !blick;
+  $("gif").hidden = !erg || blick || !ergebnis;
+  $("origbild").hidden = !orig || video; ov.hidden = !orig || !video;
+  ov.controls = !schneidet;
+  if (orig && video) ov.play().catch(() => {}); else ov.pause();
+  let bw = b.offsetWidth - 4, bh = b.offsetHeight - 4;
+  const e = blick ? werte() : ergebnis, passt = (w, h, pw, ph) => Math.min(pw / w, ph / h);
+  // Nebeneinander oder übereinander, je nachdem, wo das Original größer wird
+  const hoch = schneidet && passt(q.w, q.h, bw, (bh - 12) / 2) > passt(q.w, q.h, (bw - 12) / 2, bh);
+  b.classList.toggle("doppelt", schneidet); b.classList.toggle("hoch", hoch);
+  if (hoch) bh = (bh - 12) / 2; else if (schneidet) bw = (bw - 12) / 2;
+  const setze = (el, w, h, fest) => {
+    if (radio("zoom") === "fit") { const f = passt(w, h, bw, bh); w *= f; h *= f; } else if (fest) w = h = 240; // so groß wie auf dem Gerät
+    w = Math.max(1, w * ansicht); h = Math.max(1, h * ansicht);
+    el.style.width = Math.floor(w) + "px"; el.style.height = Math.floor(h) + "px";
+  };
+  const el = video ? ov : $("origbild");
+  if (orig) setze(el, q.w, q.h);
+  if (erg && e) setze($(blick ? "blick" : "gif"), e.w, e.h, e.miner);
+  const z = $("zuschnitt");
+  z.hidden = !schneidet;
+  if (schneidet) {
+    z.style.left = el.offsetLeft + "px"; z.style.top = el.offsetTop + "px"; z.style.width = el.offsetWidth + "px"; z.style.height = el.offsetHeight + "px";
+    rahmenZeigen();
+  }
+}
+document.querySelectorAll("input[name=zeige]").forEach(i => i.onchange = zeigen);
+document.querySelectorAll("input[name=zoom]").forEach(i => i.onclick = () => { ansicht = 1; zeigen(); }); // auch ein zweiter Klick setzt zurück
+
+// Mausrad oder zwei Finger: Vorschau vergrößern, die Stelle unter dem Zeiger bleibt stehen
+$("buehne").addEventListener("wheel", ev => {
+  if (!q || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+  ev.preventDefault();
+  const b = $("buehne"), bilder = () => [...b.children].filter(k => !k.hidden && k.id !== "zuschnitt");
+  const weg = ev.deltaY * (ev.deltaMode ? 20 : 1), alt = ansicht;
+  ansicht = klemme(ansicht * Math.exp(-klemme(weg, -100, 100) * (ev.ctrlKey ? .01 : .003)), .2, 12);
+  if (ansicht === alt || !bilder().length) return;
+  const abstand = r => Math.max(r.left - ev.clientX, ev.clientX - r.right, 0) + Math.max(r.top - ev.clientY, ev.clientY - r.bottom, 0);
+  const el = bilder().sort((x, y) => abstand(x.getBoundingClientRect()) - abstand(y.getBoundingClientRect()))[0];
+  const r = el.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+  zeigen();
+  const n = el.getBoundingClientRect();
+  b.scrollLeft += n.left + fx * n.width - ev.clientX; b.scrollTop += n.top + fy * n.height - ev.clientY;
+}, { passive: false });
+
+// Vergrößerte Vorschau mit gedrückter Maus verschieben
+let schub = null;
+const schiebbar = () => { const b = $("buehne"); return b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1; };
+$("buehne").addEventListener("dragstart", ev => { if (schiebbar()) ev.preventDefault(); });
+$("buehne").addEventListener("pointerdown", ev => {
+  const b = $("buehne"), v = ev.target === $("origvideo") && ev.target.controls && ev.offsetY > ev.target.offsetHeight - 70; // Bedienleiste des Videos
+  if (ev.button || ev.pointerType === "touch" || v || ev.target.closest("#rahmen") || !schiebbar()) return;
+  schub = { x: ev.clientX + b.scrollLeft, y: ev.clientY + b.scrollTop, pointer: ev.pointerId };
+  b.setPointerCapture(ev.pointerId); b.classList.add("schiebt");
+});
+$("buehne").addEventListener("pointermove", ev => {
+  if (!schub || ev.pointerId !== schub.pointer) return;
+  $("buehne").scrollLeft = schub.x - ev.clientX; $("buehne").scrollTop = schub.y - ev.clientY;
+});
+for (const art of ["pointerup", "pointercancel"]) $("buehne").addEventListener(art, () => { schub = null; $("buehne").classList.remove("schiebt"); });
+new ResizeObserver(zeigen).observe($("buehne"));
+</script>
+</body>
+</html>
